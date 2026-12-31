@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PlayForge — Self-Hosted Gaming Portal & Digital Store</title>
+  <title>Vyshxplay — Play free. Build indie. Own the arcade.</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,10 +15,10 @@
       --accent-hover: #6d28d9;
       --accent-soft: rgba(124, 58, 237, 0.16);
       --accent-glow: rgba(124, 58, 237, 0.35);
-      --bg: #070913;
-      --surface: #0f1324;
-      --surface-2: #161c33;
-      --border: rgba(148, 163, 184, 0.14);
+      --bg: #000000;
+      --surface: #0a0a10;
+      --surface-2: #13131d;
+      --border: rgba(167, 139, 250, 0.16);
     }
     * { box-sizing: border-box; }
     html, body {
@@ -54,7 +54,7 @@
 <body class="min-h-screen flex flex-col">
 
   <!-- TOP NAVIGATION -->
-  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#070913]/95 backdrop-blur-md">
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-black/95 backdrop-blur-md">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <!-- Brand -->
       <button id="brandHomeBtn" class="flex items-center gap-2.5 shrink-0 text-left group">
@@ -62,8 +62,8 @@
           <i data-lucide="gamepad-2" class="w-5 h-5 text-white"></i>
         </div>
         <div class="hidden sm:block leading-tight">
-          <div id="navSiteName" class="font-extrabold text-base tracking-tight text-white">PlayForge</div>
-          <div id="navTagline" class="text-[10px] font-medium text-slate-400">Self-Hosted Game Portal</div>
+          <div id="navSiteName" class="font-extrabold text-base tracking-tight text-white">Vyshxplay</div>
+          <div id="navTagline" class="text-[10px] font-medium text-slate-400">Play free. Build indie. Own the arcade.</div>
         </div>
       </button>
 
@@ -100,7 +100,7 @@
     </div>
 
     <!-- Mobile Search + Nav Drawer -->
-    <div id="mobileDrawer" class="hidden lg:hidden border-t border-slate-800/80 px-4 py-3 space-y-3 bg-[#0b0f1f]">
+    <div id="mobileDrawer" class="hidden lg:hidden border-t border-slate-800/80 px-4 py-3 space-y-3 bg-[#09090f]">
       <div class="relative flex items-center">
         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"></i>
         <input id="mobileSearch" type="text" placeholder="Search games & products..."
@@ -120,10 +120,10 @@
   <main id="appMain" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6"></main>
 
   <!-- FOOTER -->
-  <footer class="border-t border-slate-800/80 mt-12 py-8 bg-[#05070f]">
+  <footer class="border-t border-slate-800/80 mt-12 py-8 bg-black">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-400">
       <div>
-        <span id="footerSiteName" class="font-bold text-slate-200">PlayForge</span> — Owned &amp; self-hosted gaming portal. Ready for Cloudflare Pages, R2 &amp; Supabase.
+        <span id="footerSiteName" class="font-bold text-slate-200">Vyshxplay</span> — Owned &amp; self-hosted gaming portal powered by Supabase &amp; GitHub Pages.
       </div>
       <div class="flex flex-wrap gap-4">
         <button data-nav="games" class="hover:text-white transition">All Games</button>
@@ -136,7 +136,7 @@
 
   <!-- CART DRAWER -->
   <div id="cartOverlay" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex justify-end">
-    <div class="w-full max-w-md h-full bg-[#0b0f1f] border-l border-slate-800 flex flex-col">
+    <div class="w-full max-w-md h-full bg-[#09090f] border-l border-slate-800 flex flex-col">
       <div class="p-4 border-b border-slate-800 flex items-center justify-between">
         <div class="flex items-center gap-2 font-bold text-white">
           <i data-lucide="shopping-bag" class="w-4 h-4 text-accent"></i>
@@ -147,7 +147,7 @@
         </button>
       </div>
       <div id="cartItems" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
-      <div id="cartFooter" class="p-4 border-t border-slate-800 space-y-3 bg-[#070913]"></div>
+      <div id="cartFooter" class="p-4 border-t border-slate-800 space-y-3 bg-black"></div>
     </div>
   </div>
 
@@ -272,12 +272,87 @@ document.getElementById('rs').onclick=reset;reset();
 <\/script></body></html>`
     };
 
-    const STORAGE_KEY = 'playforge_portal_state_v1';
+    const STORAGE_KEY = 'vyshxplay_portal_state_v1';
+    const SUPABASE_URL = 'https://rnwqzdksdjpejfqrulqj.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_6Mi2QhptESmOwdbwnswb5w_Q_kqAVAm';
+    let supabaseStatus = 'connecting'; // 'connected' | 'offline'
+
+    async function sbFetch(table, opts = {}) {
+      const url = `${SUPABASE_URL}/rest/v1/${table}`;
+      const headers = {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+        ...(opts.headers || {})
+      };
+      const res = await fetch(url, { ...opts, headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      return text ? JSON.parse(text) : [];
+    }
+
+    async function syncFromSupabase() {
+      try {
+        const [games, products, settings] = await Promise.all([
+          sbFetch('games?select=*&order=created_at.desc'),
+          sbFetch('products?select=*&order=created_at.desc'),
+          sbFetch('site_settings?id=eq.1&select=*')
+        ]);
+        supabaseStatus = 'connected';
+        if (Array.isArray(settings) && settings[0]) {
+          const st = settings[0];
+          state.brand.siteName = st.site_name || state.brand.siteName;
+          state.brand.tagline = st.tagline || state.brand.tagline;
+          state.brand.accent = st.accent || state.brand.accent;
+          state.brand.currency = st.currency || state.brand.currency;
+          state.brand.commissionPct = Number(st.commission_pct ?? state.brand.commissionPct);
+          state.ads.homepageBanner = Boolean(st.homepage_banner);
+          state.ads.playerSidebar = Boolean(st.player_sidebar);
+        }
+        if (Array.isArray(games) && games.length > 0) {
+          state.games = games.map(g => ({
+            id: g.id,
+            title: g.title,
+            developer: g.developer,
+            category: g.category || 'Action',
+            price: Number(g.price || 0),
+            featured: Boolean(g.featured),
+            plays: Number(g.plays || 0),
+            likes: Number(g.likes || 0),
+            rating: Number(g.rating || 5.0),
+            image: g.image || ART.hero,
+            srcType: g.build_url && g.build_url.startsWith('https://') ? 'external' : 'builtin',
+            buildUrl: g.build_url || '',
+            builtinKey: g.category === 'Puzzle' ? 'prismGrid' : g.category === 'Racing' ? 'neonDrift' : 'starBreaker',
+            controls: g.controls || 'Keyboard & touch controls',
+            description: g.description || '',
+            tags: [g.category || 'Indie']
+          }));
+        }
+        if (Array.isArray(products) && products.length > 0) {
+          state.products = products.map(p => ({
+            id: p.id,
+            title: p.title,
+            category: p.category || 'Game Assets',
+            price: Number(p.price || 0),
+            fileLabel: p.file_label || 'digital-download.zip',
+            image: p.image || ART.assets,
+            description: p.description || '',
+            downloads: Number(p.downloads || 0)
+          }));
+        }
+        saveState();
+        render();
+      } catch (e) {
+        supabaseStatus = 'offline';
+        applyTheme();
+      }
+    }
 
     const DEFAULT_STATE = {
       brand: {
-        siteName: 'PlayForge',
-        tagline: 'Self-Hosted Game Portal',
+        siteName: 'Vyshxplay',
+        tagline: 'Play free. Build indie. Own the arcade.',
         accent: '#7c3aed',
         currency: '₹',
         commissionPct: 15,
@@ -293,7 +368,7 @@ document.getElementById('rs').onclick=reset;reset();
         {
           id: 'g-neon-drift',
           title: 'Neon Drift Runner',
-          developer: 'PlayForge Originals',
+          developer: 'Vyshxplay Originals',
           category: 'Racing',
           price: 0,
           featured: true,
@@ -643,7 +718,7 @@ document.getElementById('rs').onclick=reset;reset();
           <!-- Hero Spotlight -->
           <section class="relative rounded-3xl overflow-hidden surface min-h-[280px] sm:min-h-[340px] flex items-end">
             <img src="${escapeHtml(hero.image)}" alt="${escapeHtml(hero.title)}" class="absolute inset-0 w-full h-full object-cover" />
-            <div class="absolute inset-0 bg-gradient-to-t from-[#070913] via-[#070913]/65 to-transparent"></div>
+            <div class="absolute inset-0 bg-gradient-to-t from-black via-black/65 to-transparent"></div>
             <div class="relative z-10 p-6 sm:p-8 max-w-2xl space-y-3">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-1 rounded-full bg-accent text-white text-[11px] font-bold tracking-wide">FEATURED GAME</span>
@@ -1088,7 +1163,7 @@ document.getElementById('rs').onclick=reset;reset();
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 class="text-2xl font-extrabold text-white">Owner Admin Dashboard</h1>
-              <p class="text-xs text-slate-400">Manage your self-hosted games, indie approvals, store products, ad slots &amp; revenue.</p>
+              <p class="text-xs text-slate-400 flex flex-wrap items-center gap-2">Manage your self-hosted games, indie approvals, store products, ad slots &amp; revenue. <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${supabaseStatus === 'connected' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'}">${supabaseStatus === 'connected' ? '● Supabase Live' : '○ Local Demo Mode'}</span></p>
             </div>
             <button id="lockAdminBtn" class="px-3.5 py-2 rounded-xl surface-2 text-xs font-semibold text-slate-300 hover:text-white self-start">Lock Panel</button>
           </div>
@@ -1360,7 +1435,7 @@ document.getElementById('rs').onclick=reset;reset();
           e.preventDefault();
           const fd = new FormData(uploadForm);
           const zip = document.getElementById('zipPicker').files[0];
-          state.submissions.unshift({
+          const subRecord = {
             id: 'sub-' + Date.now(),
             title: fd.get('title'),
             developer: fd.get('developer'),
@@ -1372,12 +1447,32 @@ document.getElementById('rs').onclick=reset;reset();
             controls: fd.get('controls') || 'Keyboard & touch',
             description: fd.get('description'),
             submittedAt: new Date().toISOString().slice(0, 10)
-          });
+          };
+          state.submissions.unshift(subRecord);
           saveState();
           applyTheme();
           uploadForm.reset();
           updPreview();
-          toast('Game submitted! Check Admin → Submissions to approve it.', 'success');
+          sbFetch('submissions', {
+            method: 'POST',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              id: subRecord.id,
+              title: subRecord.title,
+              developer: subRecord.developer,
+              email: subRecord.email,
+              category: subRecord.category,
+              price: subRecord.price,
+              build_url: subRecord.buildUrl,
+              file_name: subRecord.fileName,
+              controls: subRecord.controls,
+              description: subRecord.description
+            })
+          }).then(() => {
+            toast('Game submitted & saved to Supabase!', 'success');
+          }).catch(() => {
+            toast('Saved locally! Check Admin → Submissions to approve it.', 'success');
+          });
         };
       }
 
@@ -1519,8 +1614,8 @@ document.getElementById('rs').onclick=reset;reset();
       if (brandForm) brandForm.onsubmit = e => {
         e.preventDefault();
         const fd = new FormData(brandForm);
-        state.brand.siteName = fd.get('siteName') || 'PlayForge';
-        state.brand.tagline = fd.get('tagline') || 'Self-Hosted Game Portal';
+        state.brand.siteName = fd.get('siteName') || 'Vyshxplay';
+        state.brand.tagline = fd.get('tagline') || 'Play free. Build indie. Own the arcade.';
         state.brand.currency = fd.get('currency') || '₹';
         state.brand.commissionPct = Math.max(0, Math.min(60, Number(fd.get('commissionPct') || 15)));
         state.brand.adminPin = fd.get('adminPin') || '2026';
@@ -1543,7 +1638,7 @@ document.getElementById('rs').onclick=reset;reset();
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = url; a.download = 'playforge-backup.json'; a.click();
+        a.href = url; a.download = 'vyshxplay-backup.json'; a.click();
         URL.revokeObjectURL(url);
         toast('Backup JSON exported!', 'success');
       };
@@ -1573,7 +1668,7 @@ document.getElementById('rs').onclick=reset;reset();
     document.getElementById('globalSearch').oninput = e => { searchQuery = e.target.value; if (currentView !== 'games' && currentView !== 'discover') currentView = 'games'; render(); };
     document.getElementById('mobileSearch').oninput = e => { searchQuery = e.target.value; if (currentView !== 'games' && currentView !== 'discover') currentView = 'games'; render(); };
 
-    window.addEventListener('DOMContentLoaded', () => render());
+    window.addEventListener('DOMContentLoaded', () => { render(); syncFromSupabase(); });
   </script>
 </body>
 </html>
