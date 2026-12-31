@@ -276,22 +276,110 @@ document.getElementById('rs').onclick=reset;reset();
     const SUPABASE_URL = 'https://rnwqzdksdjpejfqrulqj.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_6Mi2QhptESmOwdbwnswb5w_Q_kqAVAm';
     let supabaseStatus = 'connecting'; // 'connected' | 'offline'
+    const TOKEN_KEY = 'vyshxplay_admin_token';
+    const EMAIL_KEY = 'vyshxplay_admin_email';
+    let adminToken = null;
+    let adminEmail = '';
+    try {
+      adminToken = localStorage.getItem(TOKEN_KEY) || null;
+      adminEmail = localStorage.getItem(EMAIL_KEY) || '';
+    } catch (e) {}
 
-    async function sbFetch(table, opts = {}) {
+    async function sbFetch(table, opts = {}, useAuth = false) {
       const url = `${SUPABASE_URL}/rest/v1/${table}`;
       const headers = {
         apikey: SUPABASE_KEY,
         'Content-Type': 'application/json',
-        ...(SUPABASE_KEY.startsWith('eyJ') ? { Authorization: `Bearer ${SUPABASE_KEY}` } : {}),
+        ...(useAuth && adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
         ...(opts.headers || {})
       };
       const res = await fetch(url, { ...opts, headers });
       if (!res.ok) {
         const errTxt = await res.text().catch(() => '');
-        throw new Error(`HTTP ${res.status}${errTxt ? ': ' + errTxt.slice(0, 80) : ''}`);
+        throw new Error(`HTTP ${res.status}${errTxt ? ': ' + errTxt.slice(0, 100) : ''}`);
       }
       const text = await res.text();
       return text ? JSON.parse(text) : [];
+    }
+
+    async function sbSignIn(email, password) {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_KEY,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.access_token) {
+        throw new Error(data.error_description || data.msg || 'Invalid email or password');
+      }
+      adminToken = data.access_token;
+      adminEmail = data.user?.email || email;
+      adminUnlocked = true;
+      try {
+        localStorage.setItem(TOKEN_KEY, adminToken);
+        localStorage.setItem(EMAIL_KEY, adminEmail);
+      } catch (e) {}
+      await loadAdminDataFromSupabase();
+    }
+
+    function sbSignOut() {
+      adminToken = null;
+      adminEmail = '';
+      adminUnlocked = false;
+      try {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(EMAIL_KEY);
+      } catch (e) {}
+      render();
+    }
+
+    async function loadAdminDataFromSupabase() {
+      if (!adminToken) return;
+      try {
+        const [subs, sales] = await Promise.all([
+          sbFetch('submissions?select=*&order=created_at.desc', {}, true),
+          sbFetch('sales?select=*&order=created_at.desc', {}, true)
+        ]);
+        if (Array.isArray(subs)) {
+          state.submissions = subs.map(x => ({
+            id: x.id,
+            title: x.title,
+            developer: x.developer,
+            email: x.email,
+            category: x.category || 'Action',
+            price: Number(x.price || 0),
+            buildUrl: x.build_url || '',
+            fileName: x.file_name || '',
+            controls: x.controls || 'Keyboard & touch',
+            description: x.description || '',
+            submittedAt: (x.created_at || '').slice(0, 10)
+          }));
+        }
+        if (Array.isArray(sales) && sales.length > 0) {
+          state.sales = sales.map(o => ({
+            id: o.id,
+            itemTitle: o.item_title,
+            type: o.type,
+            buyer: o.buyer || '',
+            amount: Number(o.amount || 0),
+            devName: o.dev_name || 'Owner',
+            commission: Number(o.commission || 0),
+            payoutStatus: o.payout_status || 'Pending',
+            date: (o.created_at || '').slice(0, 10)
+          }));
+        }
+        saveState();
+        if (adminToken) { await loadAdminDataFromSupabase(); }
+        else { render(); }
+      } catch (e) {
+        if (String(e.message).includes('401') || String(e.message).includes('JWT')) {
+          sbSignOut();
+          toast('Admin session expired — please sign in again.', 'error');
+        }
+      }
     }
 
     async function syncFromSupabase() {
@@ -562,7 +650,7 @@ document.getElementById('rs').onclick=reset;reset();
     let searchQuery = '';
     let selectedCategory = 'All';
     let selectedPriceFilter = 'All';
-    let adminUnlocked = false;
+    let adminUnlocked = Boolean(adminToken);
     let adminTab = 'submissions';
 
     function applyTheme() {
@@ -1008,16 +1096,21 @@ document.getElementById('rs').onclick=reset;reset();
       if (!adminUnlocked) {
         return `
           <div class="max-w-md mx-auto py-12">
-            <form id="adminLoginForm" class="rounded-3xl surface p-7 space-y-5 text-center">
-              <div class="w-12 h-12 rounded-2xl bg-accent-soft text-accent mx-auto flex items-center justify-center">
-                <i data-lucide="shield-check" class="w-6 h-6"></i>
+            <form id="adminLoginForm" class="rounded-3xl surface p-7 space-y-4">
+              <div class="text-center space-y-2">
+                <div class="w-12 h-12 rounded-2xl bg-accent-soft text-accent mx-auto flex items-center justify-center">
+                  <i data-lucide="shield-check" class="w-6 h-6"></i>
+                </div>
+                <h1 class="text-xl font-extrabold text-white">Private Admin Login</h1>
+                <p class="text-xs text-slate-400">Sign in with your Supabase Admin email &amp; password.</p>
               </div>
-              <div>
-                <h1 class="text-xl font-extrabold text-white">Private Admin Panel</h1>
-                <p class="text-xs text-slate-400 mt-1">UI demo gate — connect Supabase Auth before live deployment. Demo PIN: <strong class="text-white">${escapeHtml(state.brand.adminPin)}</strong></p>
-              </div>
-              <input id="adminPinInput" type="password" placeholder="Enter Admin PIN" class="w-full h-11 px-4 rounded-xl surface-2 text-center text-lg tracking-widest text-white focus:outline-none focus:border-violet-500" />
-              <button type="submit" class="w-full h-11 rounded-xl bg-accent text-white font-bold text-sm">Unlock Dashboard</button>
+              <label class="block text-xs font-semibold text-slate-300">Admin Email
+                <input id="adminEmailInput" type="email" required value="${escapeHtml(adminEmail)}" placeholder="you@email.com" class="mt-1 w-full h-11 px-4 rounded-xl surface-2 text-sm text-white focus:outline-none focus:border-violet-500" />
+              </label>
+              <label class="block text-xs font-semibold text-slate-300">Password
+                <input id="adminPassInput" type="password" required placeholder="••••••••" class="mt-1 w-full h-11 px-4 rounded-xl surface-2 text-sm text-white focus:outline-none focus:border-violet-500" />
+              </label>
+              <button id="adminLoginSubmit" type="submit" class="w-full h-11 rounded-xl bg-accent text-white font-bold text-sm">Sign In to Vyshxplay</button>
             </form>
           </div>`;
       }
@@ -1050,10 +1143,13 @@ document.getElementById('rs').onclick=reset;reset();
       } else if (adminTab === 'games') {
         tabBody = `
           <div class="space-y-4">
-            <form id="adminAddGameForm" class="rounded-2xl surface p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+            <form id="adminAddGameForm" class="rounded-2xl surface p-4 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
               <label class="text-[11px] font-semibold text-slate-400 sm:col-span-2">Title<input name="title" required placeholder="New Game Name" class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
               <label class="text-[11px] font-semibold text-slate-400">Category<select name="category" class="mt-1 w-full h-9 px-2 rounded-lg surface-2 text-xs text-white"><option>Action</option><option>Racing</option><option>Puzzle</option><option>Arcade</option><option>Strategy</option></select></label>
               <label class="text-[11px] font-semibold text-slate-400">Price (${state.brand.currency})<input name="price" type="number" min="0" value="0" class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
+              <label class="text-[11px] font-semibold text-slate-400 sm:col-span-2">Game URL (optional https://)<input name="buildUrl" placeholder="https://..." class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
+              <label class="text-[11px] font-semibold text-slate-400 sm:col-span-3">Cover Image URL (optional https://)<input name="image" placeholder="https://..." class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
+              <label class="text-[11px] font-semibold text-slate-400 sm:col-span-2">Short Description<input name="description" placeholder="Fun browser game..." class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
               <button type="submit" class="h-9 rounded-lg bg-accent text-white text-xs font-bold">+ Add Game</button>
             </form>
             <div class="rounded-2xl surface overflow-x-auto">
@@ -1079,10 +1175,13 @@ document.getElementById('rs').onclick=reset;reset();
       } else if (adminTab === 'products') {
         tabBody = `
           <div class="space-y-4">
-            <form id="adminAddProductForm" class="rounded-2xl surface p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+            <form id="adminAddProductForm" class="rounded-2xl surface p-4 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
               <label class="text-[11px] font-semibold text-slate-400 sm:col-span-2">Product Title<input name="title" required placeholder="e.g. Godot Shader Pack" class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
               <label class="text-[11px] font-semibold text-slate-400">Category<input name="category" value="Game Assets" class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
               <label class="text-[11px] font-semibold text-slate-400">Price (${state.brand.currency})<input name="price" type="number" min="1" value="199" class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
+              <label class="text-[11px] font-semibold text-slate-400 sm:col-span-2">File Label<input name="fileLabel" placeholder="asset-pack.zip (12 MB)" class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
+              <label class="text-[11px] font-semibold text-slate-400 sm:col-span-3">Cover Image URL (optional https://)<input name="image" placeholder="https://..." class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
+              <label class="text-[11px] font-semibold text-slate-400 sm:col-span-2">Short Description<input name="description" placeholder="What buyers get..." class="mt-1 w-full h-9 px-3 rounded-lg surface-2 text-xs text-white" /></label>
               <button type="submit" class="h-9 rounded-lg bg-accent text-white text-xs font-bold">+ Add Product</button>
             </form>
             <div class="rounded-2xl surface overflow-x-auto">
@@ -1168,7 +1267,7 @@ document.getElementById('rs').onclick=reset;reset();
               <h1 class="text-2xl font-extrabold text-white">Owner Admin Dashboard</h1>
               <p class="text-xs text-slate-400 flex flex-wrap items-center gap-2">Manage your self-hosted games, indie approvals, store products, ad slots &amp; revenue. <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${supabaseStatus === 'connected' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'}">${supabaseStatus === 'connected' ? '● Supabase Live' : '○ Local Demo Mode'}</span></p>
             </div>
-            <button id="lockAdminBtn" class="px-3.5 py-2 rounded-xl surface-2 text-xs font-semibold text-slate-300 hover:text-white self-start">Lock Panel</button>
+            <div class="flex items-center gap-2 self-start"><span class="text-[11px] text-slate-400 hidden sm:inline">${escapeHtml(adminEmail)}</span><button id="lockAdminBtn" class="px-3.5 py-2 rounded-xl surface-2 text-xs font-semibold text-slate-300 hover:text-white">Sign Out</button></div>
           </div>
 
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1481,27 +1580,35 @@ document.getElementById('rs').onclick=reset;reset();
 
       // Admin Login & Tabs
       const adminLogin = document.getElementById('adminLoginForm');
-      if (adminLogin) adminLogin.onsubmit = e => {
+      if (adminLogin) adminLogin.onsubmit = async e => {
         e.preventDefault();
-        if (document.getElementById('adminPinInput').value === state.brand.adminPin) {
-          adminUnlocked = true;
-          toast('Admin panel unlocked.', 'success');
+        const btn = document.getElementById('adminLoginSubmit');
+        btn.disabled = true; btn.textContent = 'Signing in...';
+        try {
+          await sbSignIn(
+            document.getElementById('adminEmailInput').value.trim(),
+            document.getElementById('adminPassInput').value
+          );
+          toast('Signed in! Live database connected.', 'success');
           render();
-        } else toast('Incorrect PIN. Demo PIN is ' + state.brand.adminPin, 'error');
+        } catch (err) {
+          toast(err.message || 'Sign in failed', 'error');
+          btn.disabled = false; btn.textContent = 'Sign In to Vyshxplay';
+        }
       };
 
       const lockBtn = document.getElementById('lockAdminBtn');
-      if (lockBtn) lockBtn.onclick = () => { adminUnlocked = false; render(); };
+      if (lockBtn) lockBtn.onclick = () => { sbSignOut(); toast('Signed out.'); };
 
       document.querySelectorAll('[data-admin-tab]').forEach(el => {
         el.onclick = () => { adminTab = el.dataset.adminTab; render(); };
       });
 
       document.querySelectorAll('[data-approve-sub]').forEach(el => {
-        el.onclick = () => {
+        el.onclick = async () => {
           const s = state.submissions.find(x => x.id === el.dataset.approveSub);
           if (!s) return;
-          state.games.unshift({
+          const newGame = {
             id: 'g-' + Date.now(),
             title: s.title,
             developer: s.developer,
@@ -1513,34 +1620,54 @@ document.getElementById('rs').onclick=reset;reset();
             rating: 5.0,
             image: s.category === 'Puzzle' ? ART.puzzle : s.category === 'Racing' ? ART.hero : ART.space,
             srcType: s.buildUrl && s.buildUrl.startsWith('https://') ? 'external' : 'builtin',
-            buildUrl: s.buildUrl,
+            buildUrl: s.buildUrl || '',
             builtinKey: s.category === 'Puzzle' ? 'prismGrid' : s.category === 'Racing' ? 'neonDrift' : 'starBreaker',
             controls: s.controls,
             description: s.description,
             tags: [s.category, s.price === 0 ? 'Free' : 'Paid']
-          });
-          state.submissions = state.submissions.filter(x => x.id !== s.id);
-          saveState();
-          toast(`${s.title} published live!`, 'success');
-          render();
+          };
+          try {
+            await sbFetch('games', {
+              method: 'POST',
+              headers: { Prefer: 'return=minimal' },
+              body: JSON.stringify({
+                id: newGame.id, title: newGame.title, developer: newGame.developer,
+                category: newGame.category, price: newGame.price, featured: false,
+                plays: 0, likes: 0, rating: 5.0, image: newGame.image.startsWith('https://') ? newGame.image : '',
+                build_url: newGame.buildUrl, controls: newGame.controls, description: newGame.description
+              })
+            }, true);
+            await sbFetch(`submissions?id=eq.${encodeURIComponent(s.id)}`, { method: 'DELETE' }, true);
+            state.games.unshift(newGame);
+            state.submissions = state.submissions.filter(x => x.id !== s.id);
+            saveState();
+            toast(`${s.title} published live to Supabase!`, 'success');
+            render();
+          } catch (err) { toast('Publish error: ' + err.message, 'error'); }
         };
       });
 
       document.querySelectorAll('[data-reject-sub]').forEach(el => {
-        el.onclick = () => {
-          state.submissions = state.submissions.filter(x => x.id !== el.dataset.rejectSub);
-          saveState();
-          toast('Submission removed.');
-          render();
+        el.onclick = async () => {
+          const id = el.dataset.rejectSub;
+          try {
+            await sbFetch(`submissions?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }, true);
+            state.submissions = state.submissions.filter(x => x.id !== id);
+            saveState();
+            toast('Submission deleted from Supabase.');
+            render();
+          } catch (err) { toast('Delete error: ' + err.message, 'error'); }
         };
       });
 
       const addGameForm = document.getElementById('adminAddGameForm');
-      if (addGameForm) addGameForm.onsubmit = e => {
+      if (addGameForm) addGameForm.onsubmit = async e => {
         e.preventDefault();
         const fd = new FormData(addGameForm);
         const cat = fd.get('category');
-        state.games.unshift({
+        const buildUrl = (fd.get('buildUrl') || '').trim();
+        const imgUrl = (fd.get('image') || '').trim();
+        const newGame = {
           id: 'g-' + Date.now(),
           title: fd.get('title'),
           developer: state.brand.siteName,
@@ -1550,59 +1677,97 @@ document.getElementById('rs').onclick=reset;reset();
           plays: 0,
           likes: 0,
           rating: 5.0,
-          image: cat === 'Puzzle' ? ART.puzzle : cat === 'Racing' ? ART.hero : ART.space,
-          srcType: 'builtin',
+          image: imgUrl || (cat === 'Puzzle' ? ART.puzzle : cat === 'Racing' ? ART.hero : ART.space),
+          srcType: buildUrl.startsWith('https://') ? 'external' : 'builtin',
+          buildUrl,
           builtinKey: cat === 'Puzzle' ? 'prismGrid' : cat === 'Racing' ? 'neonDrift' : 'starBreaker',
           controls: 'Keyboard & touch controls',
-          description: 'Self-hosted game added directly from your Admin Panel.',
+          description: fd.get('description') || 'Self-hosted game added directly from your Admin Panel.',
           tags: [cat]
-        });
-        saveState();
-        toast('Game added live!', 'success');
-        render();
+        };
+        try {
+          await sbFetch('games', {
+            method: 'POST',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              id: newGame.id, title: newGame.title, developer: newGame.developer,
+              category: newGame.category, price: newGame.price, featured: false,
+              plays: 0, likes: 0, rating: 5.0, image: imgUrl,
+              build_url: buildUrl, controls: newGame.controls, description: newGame.description
+            })
+          }, true);
+          state.games.unshift(newGame);
+          saveState();
+          toast('Game saved live to Supabase!', 'success');
+          render();
+        } catch (err) { toast('Save error: ' + err.message, 'error'); }
       };
 
       document.querySelectorAll('[data-toggle-featured]').forEach(el => {
-        el.onclick = () => {
+        el.onclick = async () => {
           const g = state.games.find(x => x.id === el.dataset.toggleFeatured);
-          if (g) { g.featured = !g.featured; saveState(); render(); }
+          if (!g) return;
+          const next = !g.featured;
+          try {
+            await sbFetch(`games?id=eq.${encodeURIComponent(g.id)}`, {
+              method: 'PATCH', body: JSON.stringify({ featured: next })
+            }, true);
+            g.featured = next; saveState(); render();
+          } catch (err) { toast('Update error: ' + err.message, 'error'); }
         };
       });
 
       document.querySelectorAll('[data-delete-game]').forEach(el => {
-        el.onclick = () => {
-          state.games = state.games.filter(x => x.id !== el.dataset.deleteGame);
-          saveState();
-          toast('Game deleted.');
-          render();
+        el.onclick = async () => {
+          const id = el.dataset.deleteGame;
+          try {
+            await sbFetch(`games?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }, true);
+            state.games = state.games.filter(x => x.id !== id);
+            saveState(); toast('Game deleted from Supabase.'); render();
+          } catch (err) { toast('Delete error: ' + err.message, 'error'); }
         };
       });
 
       const addProdForm = document.getElementById('adminAddProductForm');
-      if (addProdForm) addProdForm.onsubmit = e => {
+      if (addProdForm) addProdForm.onsubmit = async e => {
         e.preventDefault();
         const fd = new FormData(addProdForm);
-        state.products.unshift({
+        const imgUrl = (fd.get('image') || '').trim();
+        const newProd = {
           id: 'p-' + Date.now(),
           title: fd.get('title'),
           category: fd.get('category') || 'Game Assets',
           price: Number(fd.get('price') || 199),
-          fileLabel: 'digital-download-bundle.zip',
-          image: ART.assets,
-          description: 'Self-hosted digital product added from your Admin Panel.',
+          fileLabel: fd.get('fileLabel') || 'digital-download-bundle.zip',
+          image: imgUrl || ART.assets,
+          description: fd.get('description') || 'Self-hosted digital product added from your Admin Panel.',
           downloads: 0
-        });
-        saveState();
-        toast('Product added to your Store!', 'success');
-        render();
+        };
+        try {
+          await sbFetch('products', {
+            method: 'POST',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              id: newProd.id, title: newProd.title, category: newProd.category,
+              price: newProd.price, file_label: newProd.fileLabel, image: imgUrl,
+              description: newProd.description, downloads: 0
+            })
+          }, true);
+          state.products.unshift(newProd);
+          saveState();
+          toast('Product saved live to Supabase!', 'success');
+          render();
+        } catch (err) { toast('Save error: ' + err.message, 'error'); }
       };
 
       document.querySelectorAll('[data-delete-product]').forEach(el => {
-        el.onclick = () => {
-          state.products = state.products.filter(x => x.id !== el.dataset.deleteProduct);
-          saveState();
-          toast('Product deleted.');
-          render();
+        el.onclick = async () => {
+          const id = el.dataset.deleteProduct;
+          try {
+            await sbFetch(`products?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }, true);
+            state.products = state.products.filter(x => x.id !== id);
+            saveState(); toast('Product deleted from Supabase.'); render();
+          } catch (err) { toast('Delete error: ' + err.message, 'error'); }
         };
       });
 
@@ -1614,17 +1779,30 @@ document.getElementById('rs').onclick=reset;reset();
       });
 
       const brandForm = document.getElementById('brandSettingsForm');
-      if (brandForm) brandForm.onsubmit = e => {
+      if (brandForm) brandForm.onsubmit = async e => {
         e.preventDefault();
         const fd = new FormData(brandForm);
         state.brand.siteName = fd.get('siteName') || 'Vyshxplay';
         state.brand.tagline = fd.get('tagline') || 'Play free. Build indie. Own the arcade.';
         state.brand.currency = fd.get('currency') || '₹';
         state.brand.commissionPct = Math.max(0, Math.min(60, Number(fd.get('commissionPct') || 15)));
-        state.brand.adminPin = fd.get('adminPin') || '2026';
-        saveState();
-        toast('Brand settings saved!', 'success');
-        render();
+        try {
+          await sbFetch('site_settings?id=eq.1', {
+            method: 'PATCH',
+            body: JSON.stringify({
+              site_name: state.brand.siteName,
+              tagline: state.brand.tagline,
+              accent: state.brand.accent,
+              currency: state.brand.currency,
+              commission_pct: state.brand.commissionPct,
+              homepage_banner: state.ads.homepageBanner,
+              player_sidebar: state.ads.playerSidebar
+            })
+          }, true);
+          saveState();
+          toast('Brand settings saved live to Supabase!', 'success');
+          render();
+        } catch (err) { toast('Save error: ' + err.message, 'error'); }
       };
 
       document.querySelectorAll('[data-accent]').forEach(el => {
